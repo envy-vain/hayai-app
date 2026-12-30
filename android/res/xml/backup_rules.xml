@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's backup is capped at 25 MB, so the saved episodes would make it fail for everything. -->
+<full-backup-content>
+    <exclude domain="file" path="Anime" />
+</full-backup-content>
