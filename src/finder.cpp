@@ -22,7 +22,8 @@ void Finder::find(const QVariantMap &show, double episode, bool dub, int height,
 {
     struct State {
         bool settled = false, asked = false, mainFailed = false, mainBroken = false, backupFailed = false;
-        Found last; // plays, but something is wrong with it
+        Found last;  // plays, but something is wrong with it
+        Found spare; // the backup's video, when it came without subtitles
         std::function<void()> askBackup, giveUp;
     };
     auto state = std::make_shared<State>();
@@ -32,9 +33,13 @@ void Finder::find(const QVariantMap &show, double episode, bool dub, int height,
         QTimer::singleShot(0, [state] { state->askBackup = state->giveUp = nullptr; });
         done(found);
     };
-    state->giveUp = [state = state.get(), settle] {
-        if (state->mainFailed && state->backupFailed)
-            settle(Found(state->last));
+    const auto subtitled = [dub](const Source &s) { return dub || s.burnedIn || !s.subtitleFile.isEmpty(); };
+    state->giveUp = [this, state = state.get(), settle] {
+        if (!state->mainFailed || !state->backupFailed)
+            return;
+        const bool spare = !state->spare.source.video.url.isEmpty()
+            && (!state->last.error.isEmpty() || m_resolver.avoided(state->last.source.video.url));
+        settle(Found(spare ? state->spare : state->last));
     };
     state->askBackup = [=, this, state = std::weak_ptr(state)] {
         const auto s = state.lock();
@@ -51,8 +56,16 @@ void Finder::find(const QVariantMap &show, double episode, bool dub, int height,
                 if (error.isEmpty()) {
                     if (s->mainBroken)
                         setMainWorks(false);
-                    settle({source, {}, {}, true});
-                    return;
+                    if (subtitled(source)) {
+                        settle({source, {}, {}, true});
+                        return;
+                    }
+                    // The main site often does have subtitles, so it gets some more time.
+                    s->spare = {source, {}, {}, true};
+                    QTimer::singleShot(10000, this, [s, settle] {
+                        if (!s->settled)
+                            settle(Found(s->spare));
+                    });
                 }
                 s->backupFailed = true;
                 s->giveUp();
@@ -83,8 +96,7 @@ void Finder::find(const QVariantMap &show, double episode, bool dub, int height,
             if (state->settled)
                 return;
             const bool plays = error.isEmpty();
-            const bool subtitled = dub || source.burnedIn || !source.subtitleFile.isEmpty();
-            if (plays && subtitled && !m_resolver.avoided(source.video.url)) {
+            if (plays && subtitled(source) && !m_resolver.avoided(source.video.url)) {
                 settle({source, page.episodes, {}, true});
                 return;
             }
