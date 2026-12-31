@@ -121,6 +121,5 @@ void Downloads::merge()
         bytes += f.size();
     const auto moved = [&](const QString &path) { return path.isEmpty() ? QString() : to + u'/' + QFileInfo(path).fileName(); };
     saved({{u"file"_s, moved(file)}, {u"folder"_s, to}, {u"hls"_s, m_source.hls}, {u"subtitles"_s, moved(subtitles)},
-           {u"burnedIn"_s, m_source.burnedIn},
            {u"bytes"_s, bytes}});
 }

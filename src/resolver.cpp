@@ -20,6 +20,8 @@ struct Resolver::Job {
     QList<Subtitle> subtitles;
     QList<std::pair<Candidate, Variant>> found;
     Source withoutSubtitle; // kept in case nothing better turns up
+    Source withAss;         // used only when there is nothing better
+    QByteArray assText;
     int next = 0, pending = 0, round = 0;
     bool exact = false, decided = false;
 };
@@ -94,6 +96,44 @@ Variant Resolver::pick(const QList<Variant> &variants, int height)
     return best;
 }
 
+static bool isAss(const QByteArray &file) { return file.contains("[Events]"); }
+
+// The spoken lines of an ASS file. Text placed somewhere on the picture is a sign, and would only pile up at the bottom.
+static QString assToVtt(const QString &ass)
+{
+    static const QRegularExpression time(u"^(\\d+):(\\d\\d):(\\d\\d)\\.(\\d\\d)$"_s);
+    static const QRegularExpression placed(u"\\\\(pos|move|p[1-9])"_s), codes(u"\\{[^}]*\\}"_s);
+    const auto vttTime = [](const QString &s) {
+        const auto m = time.match(s);
+        return m.hasMatch() ? u"%1:%2:%3.%4"_s.arg(m.captured(1).rightJustified(2, u'0'), m.captured(2), m.captured(3), m.captured(4) + u'0') : QString();
+    };
+    QStringList fields, cues;
+    for (const QString &line : QString(ass).remove(u'\r').section(u"[Events]"_s, 1).split(u'\n')) {
+        if (line.startsWith("Format:"_L1)) {
+            fields = line.mid(7).split(u',');
+            for (QString &f : fields)
+                f = f.trimmed();
+        }
+        const qsizetype start = fields.indexOf("Start"_L1), end = fields.indexOf("End"_L1), last = fields.size() - 1;
+        if (!line.startsWith("Dialogue:"_L1) || start < 0 || end < 0)
+            continue;
+        const QStringList values = line.mid(9).split(u',');
+        QString text = values.mid(last).join(u','); // the text comes last and may have commas
+        if (values.size() <= last || text.contains(placed))
+            continue;
+        text = text.remove(codes).replace("\\N"_L1, "\n"_L1).replace("\\n"_L1, "\n"_L1).replace("\\h"_L1, " "_L1);
+        text = text.replace(u'&', "&amp;"_L1).replace(u'<', "&lt;"_L1).replace(u'>', "&gt;"_L1);
+        const QString from = vttTime(values[start].trimmed()), to = vttTime(values[end].trimmed());
+        QStringList rows = text.split(u'\n', Qt::SkipEmptyParts);
+        rows.removeIf([](const QString &r) { return r.trimmed().isEmpty(); }); // an empty row would end the cue
+        const QString cue = from + u" --> "_s + to + u'\n' + rows.join(u'\n') + u'\n';
+        if (!from.isEmpty() && !to.isEmpty() && !rows.isEmpty() && !cues.contains(cue)) // layers repeat a line
+            cues.append(cue);
+    }
+    std::stable_sort(cues.begin(), cues.end(), [](const QString &a, const QString &b) { return a.left(12) < b.left(12); });
+    return u"WEBVTT\n\n"_s + cues.join(u'\n');
+}
+
 QByteArray Resolver::readableSubtitle(const QByteArray &file)
 {
     struct Cue {
@@ -105,7 +145,10 @@ QByteArray Resolver::readableSubtitle(const QByteArray &file)
     // Some files are really SRT: no first line, and commas in the times. Android's player reads only real VTT.
     static const QRegularExpression srtTime(u"(:\\d+),(\\d+[ \\t]+-->[ \\t]+[\\d:]+),(\\d+)"_s);
     static const QRegularExpression styling(u"\\{\\\\[^}\\n]*\\}"_s); // {\an8}
-    QString vtt = QString::fromUtf8(file).replace(srtTime, u"\\1.\\2.\\3"_s).remove(styling);
+    QString vtt = QString::fromUtf8(file);
+    if (isAss(file))
+        vtt = assToVtt(vtt);
+    vtt.replace(srtTime, u"\\1.\\2.\\3"_s).remove(styling);
     if (!vtt.startsWith("WEBVTT"_L1))
         vtt.prepend("WEBVTT\n\n"_L1);
     constexpr double Flash = 0.15; // seconds; nobody can read faster
@@ -181,9 +224,20 @@ void Resolver::resolve(const QVariantMap &sources, bool dub, int height, const Q
     tryTrack(job);
 }
 
+static bool save(const QString &path, const QByteArray &text)
+{
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit();
+}
+
 void Resolver::tryTrack(std::shared_ptr<Job> job)
 {
     if (job->tracks.isEmpty()) {
+        if (!job->assText.isEmpty() && save(job->subtitleFile, job->assText)) {
+            job->withAss.subtitleFile = job->subtitleFile;
+            job->done(job->withAss, {});
+            return;
+        }
         const bool playable = !job->withoutSubtitle.video.url.isEmpty();
         job->done(job->withoutSubtitle, playable ? QString() : u"No working server for this episode"_s);
         return;
@@ -348,9 +402,14 @@ void Resolver::fetchSubtitle(std::shared_ptr<Job> job, Source source, int provid
     }
     const auto [url, from] = attempts.takeFirst();
     m_net->get(url, from, [=, this](const QByteArray &body, bool ok) {
-        QSaveFile file(job->subtitleFile);
-        const QByteArray text = ok && body.contains("-->") ? readableSubtitle(body) : QByteArray();
-        if (!text.isEmpty() && file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit()) {
+        const QByteArray text = ok ? readableSubtitle(body) : QByteArray();
+        if (isAss(body)) { // loses its signs and styling, so only when there is nothing else
+            if (text.size() > job->assText.size()) {
+                job->assText = text;
+                job->withAss = source;
+            }
+            fetchSubtitle(job, source, provider, attempts);
+        } else if (!text.isEmpty() && save(job->subtitleFile, text)) {
             Source ready = source;
             ready.subtitleFile = job->subtitleFile;
             job->done(ready, {});

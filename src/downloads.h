@@ -25,7 +25,7 @@ public:
     const QVariantList &items() const { return m_items; }
     QVariantMap find(const QString &showId, double episode, bool dub) const;
     void add(const QVariantMap &show, const QList<double> &episodes, bool dub, int quality);
-    void retry(const QString &key);
+    void retry(const QString &key); // also saves a finished one again
     void remove(const QString &key); // also deletes the saved video
     void next();
     void rename(const QString &oldId, const QVariantMap &show); // saved episodes of a show that got another id
@@ -41,6 +41,7 @@ signals:
 
 private:
     int indexOf(const QString &key) const;
+    static QVariantMap checkedSubtitles(QVariantMap item);
     void set(const QString &key, const QVariantMap &values);
     void store();
     void prepare();
@@ -67,7 +68,8 @@ private:
 
     Finder *m_finder;
     QString m_file;
-    QVariantList m_items; // key, show, episode, dub, quality, state, file, folder, hls, subtitles, skips, error, source
+    QVariantList m_items; // key, show, episode, dub, quality, state, file, folder, hls, subtitles, skips, error, source,
+                          // subs ("" fine, "none", "unsure": saved by an older version)
 
     // The one being saved
     QString m_key, m_speed;

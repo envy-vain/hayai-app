@@ -55,6 +55,7 @@ ListView {
         id: row
         required property var modelData
         readonly property bool active: modelData.state === "active"
+        readonly property bool badSubs: modelData.state === "done" && !!modelData.subs // trying again keeps the video until the new one is there
         readonly property bool narrow: root.width < 600 // buttons under the text
         width: root.width - 2 * Theme.side
         height: narrow ? 72 + Theme.control + 8 : 72
@@ -96,6 +97,7 @@ ListView {
                     text: [row.modelData.dub ? "Dub" : "Sub",
                            row.modelData.state === "done" ? Math.round(row.modelData.bytes / 1e6) + " MB" : row.modelData.quality + "p",
                            row.active ? Math.round(Backend.downloadPercent) + "%" : ({ queued: "Waiting", done: "Saved", failed: "Failed: " + row.modelData.error })[row.modelData.state],
+                           row.badSubs ? (row.modelData.subs === "none" ? "No subtitles" : "Subtitles may be missing") : "",
                            row.active ? Backend.downloadSpeed : ""].filter(x => x).join("  ·  ")
                 }
                 Rectangle {
@@ -116,7 +118,7 @@ ListView {
                     text: "Play"
                     onClicked: Backend.playDownload(row.modelData)
                 }
-                PillButton { visible: row.modelData.state === "failed"; text: "Try again"; onClicked: Backend.retryDownload(row.modelData.key) }
+                PillButton { visible: row.modelData.state === "failed" || row.badSubs; text: "Try again"; onClicked: Backend.retryDownload(row.modelData.key) }
                 PillButton {
                     property bool sure: false
                     text: row.modelData.state !== "done" ? "Cancel" : sure ? "Really delete?" : "Delete"

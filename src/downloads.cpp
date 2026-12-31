@@ -51,9 +51,37 @@ Downloads::Downloads(Finder *finder, QObject *parent)
         const QVariantMap m = v.toMap();
         return m[u"state"_s] == "done"_L1 && !QFile::exists(m[u"file"_s].toString());
     });
+    for (QVariant &v : m_items)
+        v = checkedSubtitles(v.toMap());
 
     setUpWork();
     QTimer::singleShot(0, this, &Downloads::next);
+}
+
+// Older versions saved subtitles that Android can't read, only the signs, or none without saying so.
+QVariantMap Downloads::checkedSubtitles(QVariantMap m)
+{
+    if (m.value(u"state"_s) != "done"_L1 || m.contains(u"subs"_s) || m.value(u"folder"_s).toString().isEmpty()) // the desktop has them in the video
+        return m;
+    const QString path = m.value(u"subtitles"_s).toString();
+    QByteArray text;
+    if (QFile f(path); !path.isEmpty() && f.open(QIODevice::ReadOnly)) {
+        const QByteArray old = f.readAll();
+        f.close();
+        text = Resolver::readableSubtitle(old);
+        QSaveFile fixed(path);
+        if (!text.isEmpty() && text != old && !(fixed.open(QIODevice::WriteOnly) && fixed.write(text) == text.size() && fixed.commit()))
+            return m; // next time
+    }
+    const bool fine = m.value(u"dub"_s).toBool() || m.value(u"burnedIn"_s).toBool() || text.count("-->") >= 100;
+    m[u"subs"_s] = fine ? QString() : m.contains(u"burnedIn"_s) && text.isEmpty() ? u"none"_s : u"unsure"_s;
+    return m;
+}
+
+static bool hasVideo(const QVariantMap &m)
+{
+    const QString file = m[u"file"_s].toString();
+    return !file.isEmpty() && QFile::exists(file);
 }
 
 Downloads::~Downloads()
@@ -134,6 +162,12 @@ void Downloads::remove(const QString &key)
     const QVariantMap m = m_items[i].toMap();
     if (key == m_key)
         stopActive();
+    if (m[u"state"_s] != "done"_L1 && hasVideo(m)) { // it was being saved again: the first one stays
+        QDir(folder() + u"/.partial/"_s + safeName(key)).removeRecursively();
+        set(key, {{u"state"_s, u"done"_s}});
+        next();
+        return;
+    }
     m_items.removeAt(i);
     if (m[u"state"_s] == "done"_L1) {
         QFile::remove(m[u"file"_s].toString());
@@ -248,6 +282,7 @@ void Downloads::saved(const QVariantMap &files)
     m_key.clear();
     QVariantMap values = files;
     values[u"state"_s] = u"done"_s;
+    values[u"subs"_s] = m_item[u"dub"_s].toBool() || m_source.burnedIn || !m_source.subtitleFile.isEmpty() ? QString() : u"none"_s;
     set(key, values);
     next();
 }
@@ -282,6 +317,6 @@ void Downloads::fail(const QString &why)
     ++m_run;
     m_step = Idle;
     m_key.clear();
-    set(key, {{u"state"_s, u"failed"_s}, {u"error"_s, why}});
+    set(key, {{u"state"_s, hasVideo(m_item) ? u"done"_s : u"failed"_s}, {u"error"_s, why}});
     QTimer::singleShot(0, this, &Downloads::next);
 }

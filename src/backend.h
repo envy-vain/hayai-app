@@ -99,6 +99,7 @@ private:
     void setStatus(const QString &status, const QString &detail = {});
     void loadHome();
     void parseHome(const QByteArray &html);
+    void setNowDub(bool v);
     void start(const QVariantMap &show, double episode, double from);
     void begin(const Source &source, double from);
     void onPosition(double at, double duration);
@@ -135,6 +136,7 @@ private:
     // Episode in the player
     QVariantMap m_now;
     QVariantList m_nowEpisodes;
+    bool m_nowDub = false; // what plays; a saved Dub episode also plays while the switch says Sub
     QVariantMap m_nowIntro;
     bool m_skipped = false;
     double m_nowEpisode = 0, m_position = 0, m_duration = 0, m_startAt = 0;

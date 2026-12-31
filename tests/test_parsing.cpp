@@ -109,6 +109,18 @@ private slots:
         QCOMPARE(Backup::match(found, {"Your Name"}, {}, 2016, false), "");
         QCOMPARE(Backup::match(found, {"Titan Final Season"}, {}, 2021, false), "");
     }
+    void readsAssSubtitles()
+    {
+        const QByteArray ass = "[Script Info]\r\nTitle: x\r\n[Events]\r\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\n"
+                               "Dialogue: 0,0:01:06.49,0:01:08.04,Default,,0,0,0,,{\\fad(1,0)}Well, you\\N\\N& me <3\r\n"
+                               "Dialogue: 0,0:00:01.50,0:00:02.05,Default,,0,0,0,,{\\i1}First{\\i0}\r\n"
+                               "Dialogue: 1,0:00:01.50,0:00:02.05,Default,,0,0,0,,First\r\n"
+                               "Dialogue: 0,0:00:03.00,0:00:05.00,Sign,,0,0,0,,{\\pos(1,2)}A shop\r\n"
+                               "Dialogue: 0,0:00:03.00,0:00:05.00,Sign,,0,0,0,,{\\p1}m 0 0 l 1 1\r\n"
+                               "Comment: 0,0:00:03.00,0:00:05.00,Default,,0,0,0,,A note\r\n";
+        QCOMPARE(Resolver::readableSubtitle(ass), "WEBVTT\n\n00:00:01.500 --> 00:00:02.050\nFirst\n\n"
+                                                  "00:01:06.490 --> 00:01:08.040\nWell, you\n&amp; me &lt;3\n");
+    }
     void readsBackupSubtitles()
     {
         const QByteArray page = "\"manifest\":[0,\"//h/m.m3u8\"],\"subtitles\":[1,[[0,{\"language\":[0,\"ja\"],\"name\":[0,\"Japanese\"],"

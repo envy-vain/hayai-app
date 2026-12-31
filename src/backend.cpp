@@ -109,8 +109,10 @@ void Backend::setDub(bool v)
     store("dub", v);
     emit homeChanged();
     emit episodesChanged();
-    if (!m_playing.isEmpty())
+    if (!m_playing.isEmpty()) {
+        setNowDub(v);
         start(m_now, m_nowEpisode, m_position);
+    }
 }
 
 void Backend::setQuality(int v)
@@ -480,10 +482,18 @@ void Backend::setStatus(const QString &status, const QString &detail)
     emit playingChanged();
 }
 
+void Backend::setNowDub(bool v)
+{
+    if (v != m_nowDub)
+        m_nowEpisodes.clear();
+    m_nowDub = v;
+}
+
 void Backend::play(double episode)
 {
     const QVariantMap e = entry(m_show.value(u"id"_s).toString());
     m_retries = 0;
+    setNowDub(dub());
     start(m_show, episode, e.value(u"episode"_s).toDouble() == episode ? e.value(u"position"_s).toDouble() : 0);
 }
 
@@ -515,7 +525,7 @@ void Backend::start(const QVariantMap &show, double episode, double from)
     m_player.show(preload());
     m_player.message(u"Loading episode %1…"_s.arg(episode));
 
-    const QVariantMap saved = m_downloads.find(show.value(u"id"_s).toString(), episode, dub());
+    const QVariantMap saved = m_downloads.find(show.value(u"id"_s).toString(), episode, m_nowDub);
     if (const QString file = saved.value(u"file"_s).toString(); saved.value(u"state"_s) == "done"_L1 && QFile::exists(file)) {
         const QString id = show.value(u"id"_s).toString();
         const auto complete = [](const QVariantList &l) { return !l.isEmpty() && !l.first().toMap().contains(u"savedOnly"_s); };
@@ -527,12 +537,12 @@ void Backend::start(const QVariantMap &show, double episode, double from)
         source.server = u"Downloaded"_s;
         source.skips = saved.value(u"skips"_s).toList();
         source.hls = saved.value(u"hls"_s).toBool(); // Android saves a playlist of the pieces
-        source.burnedIn = source.subtitleFile.isEmpty() && saved.value(u"burnedIn"_s, true).toBool(); // already inside the file
+        source.burnedIn = source.subtitleFile.isEmpty() && saved.value(u"subs"_s) != "none"_L1; // already inside the file
         begin(source, from);
         return;
     }
 
-    m_finder.find(show, episode, dub(), quality(), subtitleFile(), m_retries > 0, [=, this](const Finder::Found &found) {
+    m_finder.find(show, episode, m_nowDub, quality(), subtitleFile(), m_retries > 0, [=, this](const Finder::Found &found) {
         if (attempt != m_attempt)
             return;
         if (!found.episodes.isEmpty())
@@ -545,7 +555,7 @@ void Backend::start(const QVariantMap &show, double episode, double from)
             recover();
         } else {
             m_player.quit();
-            setError(dub() && show.value(u"dub"_s).toDouble() < episode ? u"This episode has no dub yet. Try Sub."_s : found.error);
+            setError(m_nowDub && show.value(u"dub"_s).toDouble() < episode ? u"This episode has no dub yet. Try Sub."_s : found.error);
         }
     });
 }
@@ -569,8 +579,8 @@ void Backend::begin(const Source &source, double from)
     QStringList info;
     if (source.video.height)
         info << u"%1p"_s.arg(source.video.height);
-    const bool missing = !dub() && !source.burnedIn && source.subtitleFile.isEmpty();
-    info << (dub() ? u"Dub"_s : missing ? u"No subtitles found"_s : u"Sub"_s);
+    const bool missing = !m_nowDub && !source.burnedIn && source.subtitleFile.isEmpty();
+    info << (m_nowDub ? u"Dub"_s : missing ? u"No subtitles found"_s : u"Sub"_s);
     if (source.video.bandwidth) {
         double minutes = 24;
         for (const QVariant &v : std::as_const(m_nowEpisodes))
@@ -580,7 +590,7 @@ void Backend::begin(const Source &source, double from)
     }
     info << source.server;
     setStatus(u"Playing"_s, info.join(u" · "_s));
-    m_player.load(source, u"%1 – Episode %2"_s.arg(m_now.value(u"title"_s).toString()).arg(m_nowEpisode), from, !dub());
+    m_player.load(source, u"%1 – Episode %2"_s.arg(m_now.value(u"title"_s).toString()).arg(m_nowEpisode), from, !m_nowDub);
     if (missing)
         m_player.message(u"No subtitles found for this episode"_s);
 }
@@ -707,7 +717,7 @@ QVariantList Backend::downloadedEpisodes(const QString &id) const
     QVariantList out;
     for (const QVariant &v : m_downloads.items()) {
         const QVariantMap m = v.toMap();
-        if (m.value(u"state"_s) == "done"_L1 && m.value(u"dub"_s).toBool() == dub()
+        if (m.value(u"state"_s) == "done"_L1 && m.value(u"dub"_s).toBool() == m_nowDub
             && m.value(u"show"_s).toMap().value(u"id"_s) == id)
             out.append(QVariantMap{{u"number"_s, m.value(u"episode"_s)}, {u"savedOnly"_s, true}});
     }
@@ -730,12 +740,8 @@ void Backend::playDownload(const QVariantMap &item)
 {
     const QVariantMap show = item.value(u"show"_s).toMap(), e = entry(show.value(u"id"_s).toString());
     const double episode = item.value(u"episode"_s).toDouble();
-    if (item.value(u"dub"_s).toBool() != dub()) {
-        store("dub", item.value(u"dub"_s));
-        emit homeChanged();
-        emit episodesChanged();
-    }
     m_retries = 0;
+    setNowDub(item.value(u"dub"_s).toBool()); // for this playback only, the Sub/Dub switch stays as it is
     start(show, episode, e.value(u"episode"_s).toDouble() == episode ? e.value(u"position"_s).toDouble() : 0);
 }
 
