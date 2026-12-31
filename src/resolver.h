@@ -36,8 +36,9 @@ public:
     // `language` ("ja", "en") picks the sound when a stream carries several.
     static QList<Variant> parsePlaylist(const QByteArray &text, const QUrl &url, const QString &language = {});
     static Variant pick(const QList<Variant> &variants, int height);
+    // Makes a VTT or SRT file one that every player reads; empty when it has no lines at all.
     // Some files spell animated text as thousands of flashes; this keeps the lines one can read.
-    static QByteArray readableSubtitle(const QByteArray &vtt);
+    static QByteArray readableSubtitle(const QByteArray &file);
     // Sites mix the intro times of differently cut versions; only what all of them call intro is safe to skip.
     static QVariantMap agreedIntro(const QVariantList &skips);
 

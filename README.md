@@ -30,7 +30,7 @@ Get the file for your system from the [Releases page](../../releases).
 
 ### Windows
 
-1. Download `Hayai-1.0.1-windows-x64.zip`.
+1. Download `Hayai-1.0.2-windows-x64.zip`.
 2. Right-click it, choose **Extract All**, and put the `Hayai` folder somewhere permanent, such as your user folder.
 3. Open `Hayai.exe` in that folder. Keep all the other files next to it.
 
@@ -43,7 +43,7 @@ protected your PC" message. If you downloaded it from this page, choose **More i
 
 ### Android
 
-1. Download `Hayai-1.0.1-android-arm64.apk` on your phone.
+1. Download `Hayai-1.0.2-android-arm64.apk` on your phone.
 2. Open it. If Android asks, allow your browser or file manager to install apps, then go back and tap **Install**.
 3. On your first download, allow notifications if you want to see the progress.
 
@@ -64,11 +64,11 @@ pauses them until you open it again.
    On other distributions, install the packages with the same purpose: Qt 6 with Qt Quick Controls, mpv, yt-dlp and FFmpeg.
    The download needs **Qt 6.11 or newer**. If yours is older, [build it yourself](#linux-1).
 
-2. Download `hayai-1.0.1-linux-x86_64.tar.gz` and unpack it into your home folder's `.local`:
+2. Download `hayai-1.0.2-linux-x86_64.tar.gz` and unpack it into your home folder's `.local`:
 
    ```sh
    mkdir -p ~/.local
-   tar --no-overwrite-dir -xzf hayai-1.0.1-linux-x86_64.tar.gz -C ~/.local
+   tar --no-overwrite-dir -xzf hayai-1.0.2-linux-x86_64.tar.gz -C ~/.local
    ```
 
 3. Open **Hayai** from your app menu, or run `~/.local/bin/hayai`. If Hayai is missing from the menu or the entry does

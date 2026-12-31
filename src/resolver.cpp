@@ -94,18 +94,24 @@ Variant Resolver::pick(const QList<Variant> &variants, int height)
     return best;
 }
 
-QByteArray Resolver::readableSubtitle(const QByteArray &vtt)
+QByteArray Resolver::readableSubtitle(const QByteArray &file)
 {
     struct Cue {
         double from, to;
         QString settings, text;
     };
     static const QRegularExpression blank(u"\\n[ \\t]*\\n"_s);
-    static const QRegularExpression timing(u"(?:(\\d+):)?(\\d+):(\\d+\\.\\d+) --> (?:(\\d+):)?(\\d+):(\\d+\\.\\d+)([^\\n]*)\\n?"_s);
+    static const QRegularExpression timing(u"(?:(\\d+):)?(\\d+):(\\d+\\.\\d+)[ \\t]+-->[ \\t]+(?:(\\d+):)?(\\d+):(\\d+\\.\\d+)([^\\n]*)\\n?"_s);
+    // Some files are really SRT: no first line, and commas in the times. Android's player reads only real VTT.
+    static const QRegularExpression srtTime(u"(:\\d+),(\\d+[ \\t]+-->[ \\t]+[\\d:]+),(\\d+)"_s);
+    static const QRegularExpression styling(u"\\{\\\\[^}\\n]*\\}"_s); // {\an8}
+    QString vtt = QString::fromUtf8(file).replace(srtTime, u"\\1.\\2.\\3"_s).remove(styling);
+    if (!vtt.startsWith("WEBVTT"_L1))
+        vtt.prepend("WEBVTT\n\n"_L1);
     constexpr double Flash = 0.15; // seconds; nobody can read faster
     QList<Cue> cues;
     int flashes = 0;
-    for (const QString &block : QString::fromUtf8(vtt).remove(u'\r').split(blank)) {
+    for (const QString &block : QString(vtt).remove(u'\r').split(blank)) {
         const auto m = timing.match(block);
         if (!m.hasMatch())
             continue;
@@ -113,8 +119,10 @@ QByteArray Resolver::readableSubtitle(const QByteArray &vtt)
         cues.append({at(1), at(4), m.captured(7), block.mid(m.capturedEnd()).trimmed()});
         flashes += cues.last().to - cues.last().from < Flash;
     }
-    if (flashes * 10 < cues.size() || cues.isEmpty())
-        return vtt; // a normal file stays as it is
+    if (cues.isEmpty())
+        return {};
+    if (flashes * 10 < cues.size())
+        return vtt.toUtf8(); // a normal file stays as it is
 
     // One text drawn frame by frame becomes one line again.
     QList<Cue> joined;
@@ -189,6 +197,8 @@ void Resolver::tryTrack(std::shared_ptr<Job> job)
     job->exact = job->decided = false;
 
     static const QRegularExpression english(u"^en(g|glish)?($|[-_ ])"_s, QRegularExpression::CaseInsensitiveOption);
+    // These translate only signs and songs, which is right for a dub and nearly empty for a sub.
+    static const QRegularExpression signsOnly(u"^(?!.*\\b(full|dialogue)\\b).*\\b(forced|signs)\\b"_s, QRegularExpression::CaseInsensitiveOption);
     for (const QVariant &t : job->sources.value(u"tracks"_s).toList()) {
         const QVariantMap track = t.toMap();
         if (track.value(u"track"_s) != job->track)
@@ -217,6 +227,8 @@ void Resolver::tryTrack(std::shared_ptr<Job> job)
             for (const QVariant &s : provider.value(u"subtitles"_s).toList()) {
                 const QVariantMap sub = s.toMap();
                 const QUrl url(sub.value(u"file"_s).toString());
+                if (job->track != "dub"_L1 && signsOnly.match(sub.value(u"label"_s).toString()).hasMatch())
+                    continue;
                 if (url.scheme() == "https"_L1
                     && (english.match(sub.value(u"language"_s).toString()).hasMatch()
                         || english.match(sub.value(u"label"_s).toString()).hasMatch()))
@@ -310,6 +322,8 @@ void Resolver::decide(std::shared_ptr<Job> job)
             if (o.referer != c.from.referer)
                 attempts.append({s.url, o});
     }
+    if (attempts.size() == 1)
+        attempts.append(attempts.first()); // the only one, so a lost connection gets a second try
     fetchSubtitle(job, source, c.provider, attempts.mid(0, 12));
 }
 

@@ -2,7 +2,7 @@
 
 Hayai itself is licensed under the GNU General Public License, version 3 (see [LICENSE](LICENSE)). It uses the
 projects below, which keep their own licences. Their code isn't in this repository; the last column says which
-download of Hayai 1.0.1 contains it.
+download of Hayai 1.0.2 contains it.
 
 | Project | Version | Licence | Contained in |
 |---|---|---|---|

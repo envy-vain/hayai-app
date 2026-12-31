@@ -527,7 +527,7 @@ void Backend::start(const QVariantMap &show, double episode, double from)
         source.server = u"Downloaded"_s;
         source.skips = saved.value(u"skips"_s).toList();
         source.hls = saved.value(u"hls"_s).toBool(); // Android saves a playlist of the pieces
-        source.burnedIn = source.subtitleFile.isEmpty(); // already inside the file
+        source.burnedIn = source.subtitleFile.isEmpty() && saved.value(u"burnedIn"_s, true).toBool(); // already inside the file
         begin(source, from);
         return;
     }
@@ -569,7 +569,8 @@ void Backend::begin(const Source &source, double from)
     QStringList info;
     if (source.video.height)
         info << u"%1p"_s.arg(source.video.height);
-    info << (dub() ? u"Dub"_s : source.burnedIn || !source.subtitleFile.isEmpty() ? u"Sub"_s : u"No subtitles found"_s);
+    const bool missing = !dub() && !source.burnedIn && source.subtitleFile.isEmpty();
+    info << (dub() ? u"Dub"_s : missing ? u"No subtitles found"_s : u"Sub"_s);
     if (source.video.bandwidth) {
         double minutes = 24;
         for (const QVariant &v : std::as_const(m_nowEpisodes))
@@ -580,6 +581,8 @@ void Backend::begin(const Source &source, double from)
     info << source.server;
     setStatus(u"Playing"_s, info.join(u" · "_s));
     m_player.load(source, u"%1 – Episode %2"_s.arg(m_now.value(u"title"_s).toString()).arg(m_nowEpisode), from, !dub());
+    if (missing)
+        m_player.message(u"No subtitles found for this episode"_s);
 }
 
 void Backend::onPosition(double at, double duration)

@@ -77,6 +77,14 @@ private slots:
         QCOMPARE(Resolver::readableSubtitle(messy), "WEBVTT\n\n00:00:03.830 --> 00:00:08.810\nHello <i>you</i>\nthere\n"
                                                     "\n00:03:28.200 --> 00:03:29.500\nA sign\n\n01:00:00.000 --> 01:00:01.000\nCaptain!\n");
     }
+    void readsSrtSubtitles()
+    {
+        const QByteArray srt = "\xEF\xBB\xBF" "1\r\n00:00:11,000 --> 00:00:13,500\r\n{\\an8}<i>Play dumb, 1,000 times.</i>\r\n\r\n"
+                               "2\r\n00:00:14,000  -->  00:00:15,000\r\nBye\r\n";
+        QCOMPARE(Resolver::readableSubtitle(srt), "WEBVTT\n\n1\r\n00:00:11.000 --> 00:00:13.500\r\n<i>Play dumb, 1,000 times.</i>\r\n\r\n"
+                                                  "2\r\n00:00:14.000  -->  00:00:15.000\r\nBye\r\n");
+        QVERIFY(Resolver::readableSubtitle("<html><!-- nothing --></html>").isEmpty());
+    }
     void skipsOnlyTheAgreedIntro()
     {
         const auto skip = [](const char *kind, double start, double end) {
@@ -100,6 +108,16 @@ private slots:
         QCOMPARE(Backup::match(found, {"Your Name"}, {}, 2016, true), "film");
         QCOMPARE(Backup::match(found, {"Your Name"}, {}, 2016, false), "");
         QCOMPARE(Backup::match(found, {"Titan Final Season"}, {}, 2021, false), "");
+    }
+    void readsBackupSubtitles()
+    {
+        const QByteArray page = "\"manifest\":[0,\"//h/m.m3u8\"],\"subtitles\":[1,[[0,{\"language\":[0,\"ja\"],\"name\":[0,\"Japanese\"],"
+                                "\"src\":[0,\"//h/ja.vtt\"]}],[0,{\"format\":[0,\"srt\"],\"language\":[0,\"en\"],\"filename\":[0,\"a_en.srt\"],"
+                                "\"name\":[0,\"English\"],\"source\":[0,\"b\"],\"src\":[0,\"//h/en.srt\"]}]]]";
+        const QVariantList subs = Backup::playerSources(page, "ssub")["providers"].toList()[0].toMap()["subtitles"].toList();
+        QCOMPARE(subs.size(), 2);
+        QCOMPARE(subs[1].toMap()["language"], "en");
+        QCOMPARE(subs[1].toMap()["file"], "https://h/en.srt");
     }
     void readsPiecesForAndroid()
     {

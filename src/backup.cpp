@@ -138,7 +138,9 @@ QVariantMap Backup::playerSources(const QByteArray &html, const QString &track)
 {
     static const QRegularExpression manifest(u"\"manifest\":\\[0,\"([^\"]+\\.m3u8[^\"]*)\""_s);
     static const QRegularExpression subtitle(
-        u"\"language\":\\[0,\"([^\"]*)\"\\],\"name\":\\[0,\"([^\"]*)\"\\],\"src\":\\[0,\"([^\"]+)\""_s);
+        // Other fields may stand between these three.
+        u"\"language\":\\[0,\"([^\"]*)\"\\](?:,\"\\w+\":\\[0,\"[^\"]*\"\\])*?,\"name\":\\[0,\"([^\"]*)\"\\]"
+        u"(?:,\"\\w+\":\\[0,\"[^\"]*\"\\])*?,\"src\":\\[0,\"([^\"]+)\""_s);
     static const QRegularExpression scheme(u"^(https:)?/+"_s);
     const QString page = QString::fromUtf8(html).replace("&quot;"_L1, "\""_L1).replace("&amp;"_L1, "&"_L1);
     const QString url = manifest.match(page).captured(1);
