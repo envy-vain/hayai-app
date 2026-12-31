@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hayai VERSION 1.0.3 LANGUAGES CXX)
+project(hayai VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,7 +40,8 @@ qt_add_qml_module(hayai
     SOURCES src/backend.h src/backend.cpp
     QML_FILES qml/Main.qml qml/Theme.qml qml/Poster.qml qml/Segmented.qml qml/PillButton.qml
               qml/HomePage.qml qml/SearchPage.qml qml/ShowPage.qml qml/SettingsPopup.qml
-              qml/DownloadPopup.qml qml/DownloadsPage.qml qml/MyShowsPage.qml)
+              qml/DownloadPopup.qml qml/DownloadsPage.qml qml/MyShowsPage.qml
+              qml/BrowsePage.qml qml/FilterPill.qml)
 # Compiled QML uses private parts of Qt that distributions name differently, and the program wouldn't start there.
 set_target_properties(hayai PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
 target_compile_definitions(hayai PRIVATE HAYAI_VERSION="${PROJECT_VERSION}")

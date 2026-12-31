@@ -31,7 +31,7 @@ ApplicationWindow {
         }
     }
 
-    property string page: "home" // home, search, show, shows, downloads
+    property string page: "home" // home, search, browse, show, shows, downloads
     property string backTo: "home"
     property string submitted // what the results belong to
 
@@ -49,7 +49,22 @@ ApplicationWindow {
         Backend.openShow(show)
         showPage.forceActiveFocus()
     }
+    property string surpriseFor // the page that asked; empty once answered
+    function surprise(filters) {
+        surpriseFor = page
+        Backend.surprise(filters)
+    }
+    Connections {
+        target: Backend
+        function onSurprised(show) {
+            if (window.surpriseFor === window.page) // not when something else was opened meanwhile
+                window.open(show)
+            window.surpriseFor = ""
+        }
+    }
     function back() {
+        if (page === "browse" && browsePage.closeMenu())
+            return
         if (page === "show") {
             page = backTo
         } else {
@@ -205,9 +220,19 @@ ApplicationWindow {
                 visible: window.page === "home"
                 onOpened: show => window.open(show)
                 onMyShows: window.page = "shows"
+                onBrowse: window.page = "browse"
+                // Without filters: anything people liked, not one of thousands of forgotten shorts.
+                onSurprise: window.surprise({ dub: Backend.dub, score: "70" })
             }
             MyShowsPage { anchors.fill: parent; visible: window.page === "shows"; onOpened: show => window.open(show) }
             SearchPage { id: searchPage; anchors.fill: parent; visible: window.page === "search"; onOpened: show => window.open(show) }
+            BrowsePage {
+                id: browsePage
+                anchors.fill: parent
+                visible: window.page === "browse"
+                onOpened: show => window.open(show)
+                onSurprise: filters => window.surprise(filters)
+            }
             DownloadsPage { anchors.fill: parent; visible: window.page === "downloads"; onOpened: show => window.open(show) }
             ShowPage { id: showPage; anchors.fill: parent; visible: window.page === "show"; onOpened: show => window.open(show) }
         }

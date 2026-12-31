@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 class Backend : public QObject
 {
@@ -20,6 +21,7 @@ class Backend : public QObject
     Q_PROPERTY(QVariantList popular READ popular NOTIFY homeChanged)
     Q_PROPERTY(QVariantList results MEMBER m_results NOTIFY resultsChanged)
     Q_PROPERTY(bool searching MEMBER m_searching NOTIFY resultsChanged)
+    Q_PROPERTY(bool browsing MEMBER m_browsing NOTIFY browsingChanged)
     Q_PROPERTY(QVariantMap show MEMBER m_show NOTIFY showChanged)
     Q_PROPERTY(QVariantList episodes READ episodes NOTIFY episodesChanged)
     Q_PROPERTY(QVariantList seasons MEMBER m_seasons NOTIFY showChanged)
@@ -68,6 +70,8 @@ public:
     void setPreload(bool v) { store("preload", v); }
 
     Q_INVOKABLE void search(const QString &query);
+    Q_INVOKABLE void browse(const QVariantMap &filters, int page); // answered by browsed(); see Site::browseUrl
+    Q_INVOKABLE void surprise(const QVariantMap &filters); // answered by surprised() with something not watched yet
     Q_INVOKABLE void openShow(const QVariantMap &show);
     Q_INVOKABLE void play(double episode);
     Q_INVOKABLE void resume(const QVariantMap &show);
@@ -85,6 +89,9 @@ signals:
     void libraryChanged();
     void homeChanged();
     void resultsChanged();
+    void browsingChanged();
+    void browsed(const QVariantList &shows, int page, bool more);
+    void surprised(const QVariantMap &show);
     void showChanged();
     void episodesChanged();
     void playingChanged();
@@ -109,6 +116,7 @@ private:
     bool moreExist() const;
     double advance();
     void searchBackup();
+    void fetchFiltered(const QVariantMap &filters, int page, std::function<void(const QVariantList &shows, int total)> done);
     void openFromBackup(const QString &id);
     void adopt(const QVariantList &shows);
     QVariantList downloadedEpisodes(const QString &id) const;
@@ -131,6 +139,8 @@ private:
     QVariantMap m_library, m_home, m_show, m_playing;
     QVariantList m_results, m_seasons, m_episodes;
     QString m_error, m_query;
+    int m_browse = 0; // counts requests, so only the last one is answered
+    bool m_browsing = false;
     bool m_searching = false, m_loadingShow = false, m_windowClosed = false;
 
     // Episode in the player

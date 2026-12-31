@@ -5,6 +5,8 @@ Flickable {
     id: root
     signal opened(var show)
     signal myShows()
+    signal browse()
+    signal surprise()
     readonly property int episodesWatched: Backend.library.reduce((sum, e) => sum + e.watched.length, 0)
     contentHeight: column.height + 40
     clip: true
@@ -37,6 +39,11 @@ Flickable {
         width: root.width - 2 * Theme.side
         spacing: 14
 
+        Row {
+            spacing: 8
+            PillButton { text: "Find by genre, year…"; onClicked: root.browse() }
+            PillButton { text: "Surprise me"; onClicked: root.surprise() }
+        }
         Item {
             visible: Backend.library.length > 0
             width: parent.width

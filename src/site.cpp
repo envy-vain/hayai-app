@@ -3,6 +3,7 @@
 #include "jsdata.h"
 
 #include <QRegularExpression>
+#include <QUrlQuery>
 
 using namespace Qt::StringLiterals;
 
@@ -92,6 +93,28 @@ QUrl Site::searchUrl(const QString &query)
     return url;
 }
 
+QUrl Site::browseUrl(const QVariantMap &filters, int page)
+{
+    QUrlQuery q;
+    const auto add = [&q](const QString &name, const QString &value) {
+        if (!value.isEmpty())
+            q.addQueryItem(name, value);
+    };
+    const QString genre = filters.value(u"genre"_s).toString(), years = filters.value(u"years"_s).toString();
+    add(genre == "Isekai"_L1 ? u"tags"_s : u"genres"_s, genre); // a tag on the site
+    add(u"format"_s, filters.value(u"type"_s).toString());
+    add(u"yearFrom"_s, years.section(u'-', 0, 0));
+    add(u"yearTo"_s, years.section(u'-', 1, 1));
+    add(u"status"_s, filters.value(u"status"_s).toString());
+    add(u"minScore"_s, filters.value(u"score"_s).toString());
+    add(u"sort"_s, filters.value(u"sort"_s).toString());
+    add(u"tracks"_s, filters.value(u"dub"_s).toBool() ? u"dub"_s : u"sub"_s); // only what can be played
+    add(u"page"_s, QString::number(page));
+    QUrl url(Home + u"/search"_s);
+    url.setQuery(q);
+    return url;
+}
+
 QUrl Site::watchUrl(const QString &id, double episode)
 {
     return QUrl(u"%1/watch/%2/x?ep=%3"_s.arg(Home, id, QString::number(episode)));
@@ -108,6 +131,14 @@ QVariantList Site::searchResults(const QByteArray &html)
         if (const QVariantMap m = v.toMap(); m.contains(u"items"_s))
             return normalisedList(m.value(u"items"_s));
     return {};
+}
+
+int Site::resultCount(const QByteArray &html)
+{
+    for (const QVariant &v : JsData::streamed(html))
+        if (const int n = v.toInt(); n > 0)
+            return n;
+    return 0;
 }
 
 Site::WatchPage Site::watchPage(const QByteArray &html)

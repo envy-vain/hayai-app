@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <algorithm>
@@ -202,6 +203,53 @@ void Backend::search(const QString &query)
         if (m_home.isEmpty()) // it was offline when it started
             loadHome();
         emit resultsChanged();
+    });
+}
+
+void Backend::fetchFiltered(const QVariantMap &filters, int page, std::function<void(const QVariantList &shows, int total)> done)
+{
+    const int request = ++m_browse;
+    m_browsing = true;
+    emit browsingChanged();
+    m_net.page(browseUrl(filters, page), [=, this](const QByteArray &html, bool ok) {
+        if (request != m_browse)
+            return;
+        m_browsing = false;
+        emit browsingChanged();
+        if (!ok || !understood(html)) {
+            setError(u"Can't reach the main site, and filters only work there."_s);
+            return;
+        }
+        setError({});
+        const QVariantList shows = searchResults(html);
+        adopt(shows);
+        done(shows, resultCount(html));
+    });
+}
+
+void Backend::browse(const QVariantMap &filters, int page)
+{
+    fetchFiltered(filters, page, [=, this](const QVariantList &shows, int total) {
+        emit browsed(shows, page, page * PageSize < total);
+    });
+}
+
+void Backend::surprise(const QVariantMap &filters)
+{
+    const auto pick = [this](QVariantList shows) {
+        const auto isNew = [this](const QVariant &v) { return !m_library.contains(v.toMap().value(u"id"_s).toString()); };
+        if (std::any_of(shows.cbegin(), shows.cend(), isNew))
+            shows.removeIf([&](const QVariant &v) { return !isNew(v); });
+        if (!shows.isEmpty())
+            emit surprised(shows[QRandomGenerator::global()->bounded(shows.size())].toMap());
+    };
+    // The first page tells how many there are.
+    fetchFiltered(filters, 1, [=, this](const QVariantList &first, int total) {
+        const int page = 1 + QRandomGenerator::global()->bounded(qMax(1, (total + PageSize - 1) / PageSize));
+        if (page == 1)
+            pick(first);
+        else
+            fetchFiltered(filters, page, [=](const QVariantList &shows, int) { pick(shows.isEmpty() ? first : shows); });
     });
 }
 

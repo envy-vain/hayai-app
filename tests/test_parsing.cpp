@@ -2,6 +2,7 @@
 #include "backup.h"
 #include "hlsfetch.h"
 #include "resolver.h"
+#include "site.h"
 #include <QtTest>
 
 using namespace Qt::StringLiterals;
@@ -30,6 +31,16 @@ private slots:
         QCOMPARE(item["x"].toBool(), true);
         QCOMPARE(item["y"].toMap()["n"].toInt(), 2);
         QCOMPARE(data[1].toMap()["z"].toInt(), 1);
+    }
+    void asksForFilters()
+    {
+        QCOMPARE(Site::browseUrl({{"genre", "Slice of Life"}, {"years", "2010-2019"}, {"sort", "-score"}, {"dub", true}}, 3).toString(QUrl::FullyEncoded),
+                 Site::Home + "/search?genres=Slice%20of%20Life&yearFrom=2010&yearTo=2019&sort=-score&tracks=dub&page=3");
+        QCOMPARE(Site::browseUrl({{"genre", "Isekai"}, {"type", ""}}, 1).query(), QString("tags=Isekai&tracks=sub&page=1"));
+        QCOMPARE(Site::browseUrl({{"years", "2020-"}}, 1).query(), QString("yearFrom=2020&tracks=sub&page=1"));
+        QCOMPARE(Site::browseUrl({{"years", "-1999"}}, 1).query(), QString("yearTo=1999&tracks=sub&page=1"));
+        QCOMPARE(Site::resultCount("a.resolve(1, () => [431]);b.resolve(2, () => [{x:1}])"), 431);
+        QCOMPARE(Site::resultCount("a.resolve(1, () => [0])"), 0);
     }
     void survivesBrokenPages()
     {
