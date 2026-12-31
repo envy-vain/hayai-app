@@ -12,12 +12,20 @@ PillButton {
     function close() { menu.close() }
 
     primary: value !== options[0].value
-    text: (primary ? options.find(o => o.value === value).label : name) + "  ▾"
+    text: primary ? options.find(o => o.value === value).label : name
     leftPadding: 16
-    rightPadding: 14
+    rightPadding: 32
     focusPolicy: Qt.NoFocus
     onClicked: menu.opened ? menu.close() : menu.open()
 
+    Text { // turned, because Android's font has no arrow pointing down like this
+        x: root.width - 24
+        anchors.verticalCenter: parent.verticalCenter
+        rotation: 90
+        text: "›"
+        color: root.primary ? Theme.ink : Theme.muted
+        font.pixelSize: 18
+    }
     Popup {
         id: menu
         y: root.height + 6
