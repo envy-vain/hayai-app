@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.accessibility.CaptioningManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -36,6 +37,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.SubtitleView;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -169,7 +171,11 @@ public class PlayerActivity extends Activity {
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setPadding(dp(24), dp(16), dp(24), dp(16));
         title.setShadowLayer(4, 0, 0, Color.BLACK);
-        view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> title.setVisibility(visibility));
+        view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
+            title.setVisibility(visibility);
+            placeSubtitles();
+        });
+        view.getSubtitleView().addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::placeSubtitles));
         note = new TextView(this);
         note.setTextColor(Color.WHITE);
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -214,6 +220,21 @@ public class PlayerActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                                                              | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
+    }
+
+    // The library puts lines without a position of their own on the very last row and leaves out its usual
+    // bottom margin, so the margin is made here. It grows while the controls would cover the subtitles.
+    private void placeSubtitles() {
+        final SubtitleView subs = view.getSubtitleView();
+        final int height = subs.getHeight();
+        int margin = Math.round(height * SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION);
+        if (title.getVisibility() == View.VISIBLE) // shown and hidden with the controls, which are 84 dp high
+            margin = Math.max(margin, dp(84) - (view.getHeight() - height) / 2);
+        subs.setPadding(0, 0, 0, margin);
+        // By default the text would shrink with the room that is left.
+        final CaptioningManager captions = getSystemService(CaptioningManager.class);
+        subs.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, height * SubtitleView.DEFAULT_TEXT_SIZE_FRACTION
+            * (captions.isEnabled() ? captions.getFontScale() : 1));
     }
 
     private void show(String text) {
